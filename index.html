@@ -349,7 +349,7 @@ function build(cols, rows){
   const ix = {}; cols.forEach((c,i)=>ix[c]=i);
   S.all = rows.map(r=>{
     const o={}; for(const c of cols) o[c]=r[ix[c]]||'';
-    o.st = derive(o); o.wk = weekStart(o.created); o.hay = (o.id+' '+o.product+' '+o.courier).toLowerCase();
+    o.product = o.product.split(' ‖ ').join(' • '); o.st = derive(o); o.wk = weekStart(o.created); o.hay = (o.id+' '+o.product+' '+o.courier).toLowerCase();
     o.plat = o.toko==='Shopee' ? 'shopee' : 'tiktok';
     return o;
   }).sort((a,b)=> b.created.localeCompare(a.created));
@@ -651,7 +651,7 @@ function parseSheet(aoa){
     const g=k=>{ const j=ix[MAP[k]]; return j===undefined?'':String(r[j]??'').trim(); };
     const prev=by.get(id);
     if(prev){ // pesanan dengan beberapa SKU: gabungkan
-      const p=g('product'); if(p && !prev.product.includes(p)) prev.product+=' + '+p;
+      const p=g('product'); if(p && !prev.product.includes(p)) prev.product+=' ‖ '+p;
       prev.qty=String((+prev.qty||0)+(+g('qty')||0)); if(!prev.ctype) prev.ctype=g('ctype'); continue;
     }
     const o={id}; for(const k in MAP) o[k]=g(k);
@@ -676,7 +676,7 @@ function parseShopee(aoa){
     const r=aoa[i]; const g=k=>{ const j=ix[k]; return j===undefined?'':String(r[j]??'').trim(); };
     const id=g('No. Pesanan'); if(!id) continue;
     const prev=by.get(id);
-    if(prev){ const p=g('Nama Produk'); if(p && !prev.product.includes(p)) prev.product+=' + '+p; prev.qty=String((+prev.qty||0)+(+g('Jumlah')||0)); continue; }
+    if(prev){ const p=g('Nama Produk'); if(p && !prev.product.includes(p)) prev.product+=' ‖ '+p; prev.qty=String((+prev.qty||0)+(+g('Jumlah')||0)); continue; }
     const st=g('Status Pesanan'), m=MS[st.toLowerCase()]||[st,st], alasan=g('Alasan Pembatalan');
     const ret = st.toLowerCase()!=='batal' && (g('Status Pembatalan/ Pengembalian') || +g('Returned quantity')>0);
     by.set(id,{ id, status:m[0], substatus:m[1], ctype: st.toLowerCase()==='batal' ? 'Cancel' : ret ? 'Return/Refund' : '',
