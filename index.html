@@ -260,6 +260,7 @@ button.hero{width:100%;text-align:left;display:block}
       <div class="dzs">
         <label class="drop dz" data-t="Nafi"><input type="file" accept=".xlsx,.xls,.csv" multiple><b>Toko Nafi</b><span class="dzs-s">Tarik file ke sini atau ketuk</span></label>
         <label class="drop dz" data-t="Mama"><input type="file" accept=".xlsx,.xls,.csv" multiple><b>Toko Mama</b><span class="dzs-s">Tarik file ke sini atau ketuk</span></label>
+        <label class="drop dz wide" data-t="Meme"><input type="file" accept=".xlsx,.xls,.csv" multiple><b>Toko Meme</b><span class="dzs-s">Tarik file ke sini atau ketuk</span></label>
         <label class="drop dz wide" data-t="Shopee"><input type="file" accept=".xlsx,.xls,.csv" multiple><b>Toko Shopee</b><span class="dzs-s">Tarik file ke sini atau ketuk</span></label>
       </div>
       <div id="uInfo"></div>
@@ -381,7 +382,10 @@ $('#lgForm').onsubmit = async e => {
   btn.disabled=false; btn.textContent='Masuk'; $('#lgPass').value='';
 };
 function logout(silent){
+  gen++; busy=false; $('#btnRefresh').classList.remove('spin');   // batalkan pemuatan akun lama yang masih berjalan
   ls.del('tk'); ls.del('rl'); idb.del('data'); idb.del('wd'); S.wd=[]; S.token=''; S.role=''; S.ver=''; S.orders=[]; S.all=[];
+  S.n={}; S.sync=''; S.tab='home'; S.f='all'; S.q=''; S.d1=S.d2=''; S.own=''; S.tk=''; S.shown=60; S.inv='lendy';
+  ['oList','oCount','chips','hHeroes','hTiles','hWeeks','hBar','tList','tSaldo','tSub','hSub'].forEach(id=>{ const e=document.getElementById(id); if(e) e.innerHTML=''; });   // kosongkan tampilan akun lama
   showLogin(); if(silent) $('#lgErr').textContent='Sesi berakhir. Masukkan sandi lagi.';
 }
 $('#btnOut').onclick = () => { if(confirm('Keluar dari perangkat ini?')) logout(); };
@@ -391,22 +395,23 @@ async function start(){
   $('#login').classList.add('hide'); $('#app').classList.remove('hide');
   buildTabs(); go(S.tab);
   const c = await idb.get('data');
-  const cw = await idb.get('wd'); if(cw) S.wd=cw;
-  if(c){ S.ver=c.ver; build(c.cols,c.rows); S.sync=c.at; renderAll(); } else skeleton();
+  const cw = await idb.get('wd'); if(cw && cw.role===S.role) S.wd=cw.rows;   // cache hanya dipakai untuk akun yang sama
+  if(c && c.role===S.role){ S.ver=c.ver; build(c.cols,c.rows); S.sync=c.at; renderAll(); } else { S.ver=''; skeleton(); }
   refresh();
 }
-let busy=false;
+let busy=false, gen=0;
 async function refresh(){
-  if(busy) return; busy=true; $('#btnRefresh').classList.add('spin');
+  if(busy) return; busy=true; const g=gen, role=S.role; $('#btnRefresh').classList.add('spin');
   try{
     const [j,w] = await Promise.all([api({a:'data',t:S.token,v:S.ver}), api({a:'tarikList',t:S.token}).catch(e=>e.message==='auth'?Promise.reject(e):null)]);
-    if(w&&w.ok){ S.wd=wdParse(w.rows); idb.set('wd',S.wd); }
+    if(g!==gen) return;   // sudah keluar / ganti akun saat menunggu: buang hasilnya
+    if(w&&w.ok){ S.wd=wdParse(w.rows); idb.set('wd',{role,rows:S.wd}); }
     if(!j.ok) throw new Error(j.err||'gagal');
-    if(!j.same){ S.ver=j.ver; build(j.cols,j.rows); S.sync=Date.now(); idb.set('data',{ver:j.ver,cols:j.cols,rows:j.rows,at:S.sync}); }
+    if(!j.same){ S.ver=j.ver; build(j.cols,j.rows); S.sync=Date.now(); idb.set('data',{ver:j.ver,cols:j.cols,rows:j.rows,at:S.sync,role}); }
     else { S.sync=Date.now(); }
     renderAll();
-  }catch(e){ if(e.message!=='auth'){ if(!S.orders.length) $('#oList').innerHTML='<div class="empty">Tidak bisa memuat data.<br>Periksa internet lalu tekan segarkan.</div>'; else toast('Offline — menampilkan data tersimpan'); } }
-  busy=false; $('#btnRefresh').classList.remove('spin');
+  }catch(e){ if(g===gen && e.message!=='auth'){ if(!S.orders.length) $('#oList').innerHTML='<div class="empty">Tidak bisa memuat data.<br>Periksa internet lalu tekan segarkan.</div>'; else toast('Offline — menampilkan data tersimpan'); } }
+  finally{ if(g===gen){ busy=false; $('#btnRefresh').classList.remove('spin'); } }
 }
 $('#btnRefresh').onclick = refresh;
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden && S.token && Date.now()-(S.sync||0)>120000) refresh(); });
@@ -482,7 +487,7 @@ function renderOrders(){
   const toks=[...new Set(S.orders.map(o=>o.toko).filter(Boolean))].sort();
   if(S.tk && !toks.includes(S.tk)) S.tk='';
   $('#tk').classList.toggle('hide',S.role!=='admin'||S.plat!=='tiktok');
-  $('#tk').innerHTML='<button data-t="">Semua toko</button>'+(toks.length?'':'<button disabled style="flex:3;font-weight:400">Unggah lewat kotak Toko Nafi / Toko Mama dulu</button>')+toks.map(t=>`<button data-t="${esc(t)}">${esc(t)}</button>`).join('');
+  $('#tk').innerHTML='<button data-t="">Semua toko</button>'+(toks.length?'':'<button disabled style="flex:3;font-weight:400">Unggah lewat kotak Toko Nafi / Mama / Meme dulu</button>')+toks.map(t=>`<button data-t="${esc(t)}">${esc(t)}</button>`).join('');
   $('#tk').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.t===S.tk));
   $('#own').classList.toggle('hide',S.role!=='admin');
   $('#own').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.o===S.own));
@@ -696,7 +701,7 @@ async function readFile(f){
   if(has('No. Pesanan')) return {kind:'shopee',rows:parseShopee(aoa)};
   return {kind:'tiktok',rows:parseSheet(aoa)};
 }
-const Z={Nafi:[],Mama:[],Shopee:[]}, parsed=new WeakMap();
+const Z={Nafi:[],Mama:[],Meme:[],Shopee:[]}, parsed=new WeakMap();
 async function handleFiles(list,toko){
   const files=[...list].filter(f=>/\.(xlsx|xls|csv)$/i.test(f.name)); const box=$('#uInfo'); pending=null;
   if(!files.length){ box.innerHTML='<div class="card err" style="margin-top:12px">Pilih file .xlsx, .xls, atau .csv.</div>'; return; }
@@ -741,7 +746,7 @@ async function send(){
       for(const k in tot) tot[k]+=j[k]||0;
     }
     $('#uInfo').innerHTML=`<div class="card ok" style="margin-top:12px"><b>✓ Tersimpan</b><div class="res"><div><b class="num">${nf(tot.baru)}</b><span>Baru</span></div><div><b class="num">${nf(tot.diperbarui)}</b><span>Diperbarui</span></div><div><b class="num">${nf(tot.sama)}</b><span>Tanpa perubahan</span></div>${tot.dilewati?`<div><b class="num">${nf(tot.dilewati)}</b><span>Lebih lama, dilewati</span></div>`:''}${tot.dibagi?`<div><b class="num">${nf(tot.dibagi)}</b><span>Selesai baru dibagi</span></div>`:''}${tot.ditandai?`<div><b class="num">${nf(tot.ditandai)}</b><span>Toko ditandai</span></div>`:''}${tot.abaikan?`<div><b class="num">${nf(tot.abaikan)}</b><span>Produk tidak dihitung</span></div>`:''}</div></div>`;
-    pending=null; Z.Nafi=[]; Z.Mama=[]; Z.Shopee=[]; document.querySelectorAll('.dz').forEach(d=>{ d.classList.remove('has'); d.querySelector('.dzs-s').textContent='Tarik file ke sini atau ketuk'; }); S.ver=''; await refresh(); loadHist();
+    pending=null; Z.Nafi=[]; Z.Mama=[]; Z.Meme=[]; Z.Shopee=[]; document.querySelectorAll('.dz').forEach(d=>{ d.classList.remove('has'); d.querySelector('.dzs-s').textContent='Tarik file ke sini atau ketuk'; }); S.ver=''; await refresh(); loadHist();
   }catch(x){ if(x.message!=='auth'){ b.disabled=false; b.textContent='Coba lagi'; toast('Gagal menyimpan: '+x.message); } }
 }
 $('#btnReset').onclick = async () => {
