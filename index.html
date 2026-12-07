@@ -216,7 +216,8 @@ button.hero{width:100%;text-align:left;display:block}
       <div class="bar" id="hBar"></div>
       <div class="tiles" id="hTiles"></div>
       <h2>Per minggu</h2>
-      <div class="card" style="padding:14px 16px"><table><thead><tr><th>Dibuat</th><th>Pesanan</th><th>Selesai</th></tr></thead><tbody id="hWeeks"></tbody></table></div>
+      <div class="card" style="padding:14px 16px"><table><thead id="hWH"><tr><th>Dibuat</th><th>Pesanan</th><th>Selesai</th></tr></thead><tbody id="hWeeks"></tbody></table></div>
+      <div class="count" id="hWNote" style="text-align:left"></div>
       <div class="foot">
         <button id="btnInstall" class="hide">Pasang aplikasi</button>
         <span id="hSync"></span>
@@ -384,8 +385,8 @@ $('#lgForm').onsubmit = async e => {
 function logout(silent){
   gen++; busy=false; $('#btnRefresh').classList.remove('spin');   // batalkan pemuatan akun lama yang masih berjalan
   ls.del('tk'); ls.del('rl'); idb.del('data'); idb.del('wd'); S.wd=[]; S.token=''; S.role=''; S.ver=''; S.orders=[]; S.all=[];
-  S.n={}; S.sync=''; S.tab='home'; S.f='all'; S.q=''; S.d1=S.d2=''; S.own=''; S.tk=''; S.shown=60; S.inv='lendy';
-  ['oList','oCount','chips','hHeroes','hTiles','hWeeks','hBar','tList','tSaldo','tSub','hSub'].forEach(id=>{ const e=document.getElementById(id); if(e) e.innerHTML=''; });   // kosongkan tampilan akun lama
+  S.n={}; S.tot=null; S.sync=''; S.tab='home'; S.f='all'; S.q=''; S.d1=S.d2=''; S.own=''; S.tk=''; S.shown=60; S.inv='lendy';
+  ['oList','oCount','chips','hHeroes','hTiles','hWeeks','hWNote','hBar','tList','tSaldo','tSub','hSub'].forEach(id=>{ const e=document.getElementById(id); if(e) e.innerHTML=''; });   // kosongkan tampilan akun lama
   showLogin(); if(silent) $('#lgErr').textContent='Sesi berakhir. Masukkan sandi lagi.';
 }
 $('#btnOut').onclick = () => { if(confirm('Keluar dari perangkat ini?')) logout(); };
@@ -396,7 +397,7 @@ async function start(){
   buildTabs(); go(S.tab);
   const c = await idb.get('data');
   const cw = await idb.get('wd'); if(cw && cw.role===S.role) S.wd=cw.rows;   // cache hanya dipakai untuk akun yang sama
-  if(c && c.role===S.role){ S.ver=c.ver; build(c.cols,c.rows); S.sync=c.at; renderAll(); } else { S.ver=''; skeleton(); }
+  if(c && c.role===S.role){ S.ver=c.ver; S.tot=c.tot||null; build(c.cols,c.rows); S.sync=c.at; renderAll(); } else { S.ver=''; skeleton(); }
   refresh();
 }
 let busy=false, gen=0;
@@ -407,7 +408,7 @@ async function refresh(){
     if(g!==gen) return;   // sudah keluar / ganti akun saat menunggu: buang hasilnya
     if(w&&w.ok){ S.wd=wdParse(w.rows); idb.set('wd',{role,rows:S.wd}); }
     if(!j.ok) throw new Error(j.err||'gagal');
-    if(!j.same){ S.ver=j.ver; build(j.cols,j.rows); S.sync=Date.now(); idb.set('data',{ver:j.ver,cols:j.cols,rows:j.rows,at:S.sync,role}); }
+    if(!j.same){ S.ver=j.ver; S.tot=j.tot||null; build(j.cols,j.rows); S.sync=Date.now(); idb.set('data',{ver:j.ver,cols:j.cols,rows:j.rows,tot:j.tot||null,at:S.sync,role}); }
     else { S.sync=Date.now(); }
     renderAll();
   }catch(e){ if(g===gen && e.message!=='auth'){ if(!S.orders.length) $('#oList').innerHTML='<div class="empty">Tidak bisa memuat data.<br>Periksa internet lalu tekan segarkan.</div>'; else toast('Offline — menampilkan data tersimpan'); } }
@@ -455,7 +456,17 @@ function renderHome(){
   const jump = e => { const b=e.target.closest('[data-f]'); if(b){ S.f=b.dataset.f; S.d1=S.d2=''; S.own=''; S.tk=''; S.shown=60; go('orders'); } };
   $('#hTiles').onclick = jump;
   const w={}; S.orders.forEach(o=>{ if(!o.wk) return; const x=w[o.wk]||(w[o.wk]={n:0,s:0}); x.n++; if(o.st==='selesai') x.s++; });
-  $('#hWeeks').innerHTML = Object.keys(w).sort().reverse().map(k=>`<tr><td>${weekLabel(k)}</td><td class="num">${nf(w[k].n)}</td><td class="num">${nf(w[k].s)}</td></tr>`).join('') || '<tr><td colspan="3" style="text-align:center;color:var(--mute)">Belum ada data</td></tr>';
+  const T=(S.role!=='admin'&&S.tot&&S.tot[S.plat])||null;   // investor: total pesanan & total selesai semua pemilik, dari server
+  if(T){
+    $('#hWH').innerHTML='<tr><th>Dibuat</th><th>Total pesanan</th><th>Selesai (semua)</th><th>Jatahmu</th></tr>';
+    const ks=[...new Set([...Object.keys(T),...Object.keys(w)])].sort().reverse();
+    $('#hWeeks').innerHTML=ks.map(k=>`<tr><td>${weekLabel(k)}</td><td class="num">${nf((T[k]||[0])[0])}</td><td class="num">${nf((T[k]||[0,0])[1])}</td><td class="num">${nf((w[k]||{}).s||0)}</td></tr>`).join('')||'<tr><td colspan="4" style="text-align:center;color:var(--mute)">Belum ada data</td></tr>';
+    $('#hWNote').textContent='Jatahmu = paket selesai yang menjadi milikmu (dibagi bergilir antar investor).';
+  } else {
+    $('#hWH').innerHTML='<tr><th>Dibuat</th><th>Pesanan</th><th>Selesai</th></tr>';
+    $('#hWeeks').innerHTML = Object.keys(w).sort().reverse().map(k=>`<tr><td>${weekLabel(k)}</td><td class="num">${nf(w[k].n)}</td><td class="num">${nf(w[k].s)}</td></tr>`).join('') || '<tr><td colspan="3" style="text-align:center;color:var(--mute)">Belum ada data</td></tr>';
+    $('#hWNote').textContent='';
+  }
   $('#hSync').textContent = 'Masuk sebagai '+(S.role==='admin'?'admin':NAMA_INV[S.role]||'');
 }
 
