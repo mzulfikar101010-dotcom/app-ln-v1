@@ -461,11 +461,11 @@ function renderHome(){
     $('#hWH').innerHTML='<tr><th>Dibuat</th><th>Total pesanan</th><th>Selesai (semua)</th><th>Jatahmu</th></tr>';
     const ks=[...new Set([...Object.keys(T),...Object.keys(w)])].sort().reverse();
     $('#hWeeks').innerHTML=ks.map(k=>`<tr><td>${weekLabel(k)}</td><td class="num">${nf((T[k]||[0])[0])}</td><td class="num">${nf((T[k]||[0,0])[1])}</td><td class="num">${nf((w[k]||{}).s||0)}</td></tr>`).join('')||'<tr><td colspan="4" style="text-align:center;color:var(--mute)">Belum ada data</td></tr>';
-    $('#hWNote').textContent='Jatahmu = paket selesai yang menjadi milikmu (dibagi bergilir antar investor).';
+    $('#hWNote').innerHTML='Dikelompokkan menurut <b>tanggal pesanan dibuat</b>, bukan tanggal selesai.<br><b>Selesai (semua)</b> = pesanan minggu itu yang sekarang berstatus Selesai; angkanya bisa bertambah seiring waktu.<br><b>Jatahmu</b> = bagian dari itu yang menjadi milikmu (dibagi bergilir antar investor).';
   } else {
     $('#hWH').innerHTML='<tr><th>Dibuat</th><th>Pesanan</th><th>Selesai</th></tr>';
     $('#hWeeks').innerHTML = Object.keys(w).sort().reverse().map(k=>`<tr><td>${weekLabel(k)}</td><td class="num">${nf(w[k].n)}</td><td class="num">${nf(w[k].s)}</td></tr>`).join('') || '<tr><td colspan="3" style="text-align:center;color:var(--mute)">Belum ada data</td></tr>';
-    $('#hWNote').textContent='';
+    $('#hWNote').innerHTML='Dikelompokkan menurut <b>tanggal pesanan dibuat</b>, bukan tanggal selesai. Selesai = pesanan minggu itu yang sekarang berstatus Selesai; angkanya bisa bertambah seiring waktu.';
   }
   $('#hSync').textContent = 'Masuk sebagai '+(S.role==='admin'?'admin':NAMA_INV[S.role]||'');
 }
@@ -748,14 +748,19 @@ document.querySelectorAll('.dz').forEach(dz=>{
 ['dragover','drop'].forEach(t=>window.addEventListener(t,e=>{ if(e.target.closest&&e.target.closest('.dz')) return; e.preventDefault(); }));
 async function send(){
   const b=$('#btnSend'); b.disabled=true; b.textContent='Menyimpan…';
-  const batch=String(Date.now()), CH=8000, parts=Math.ceil(pending.rows.length/CH), tot={baru:0,diperbarui:0,sama:0,dilewati:0,dibagi:0,abaikan:0,ditandai:0};
+  // Pesanan yang di aplikasi sudah Selesai (final) dan di file juga Selesai tidak perlu dikirim lagi.
+  const have=new Map(S.all.map(o=>[o.id,o]));
+  const todo=pending.rows.filter(r=>{ const o=have.get(r[0]); return !(o && o.st==='selesai' && derive({status:r[1],substatus:r[2],ctype:r[3]})==='selesai' && o.toko===r[16]); });
+  const skipped=pending.rows.length-todo.length;
+  const batch=String(Date.now()), CH=8000, parts=Math.ceil(todo.length/CH), tot={baru:0,diperbarui:0,sama:0,dilewati:0,dibagi:0,abaikan:0,ditandai:0};
   try{
     for(let i=0;i<parts;i++){
       if(parts>1) b.textContent='Menyimpan '+(i+1)+'/'+parts+'…';
-      const j=await api({a:'upload',t:S.token,file:pending.file,part:i+1,parts,batch,rows:pending.rows.slice(i*CH,(i+1)*CH)});
+      const j=await api({a:'upload',t:S.token,file:pending.file,part:i+1,parts,batch,rows:todo.slice(i*CH,(i+1)*CH)});
       if(!j.ok) throw new Error(j.err||'gagal');
       for(const k in tot) tot[k]+=j[k]||0;
     }
+    tot.sama+=skipped;
     $('#uInfo').innerHTML=`<div class="card ok" style="margin-top:12px"><b>✓ Tersimpan</b><div class="res"><div><b class="num">${nf(tot.baru)}</b><span>Baru</span></div><div><b class="num">${nf(tot.diperbarui)}</b><span>Diperbarui</span></div><div><b class="num">${nf(tot.sama)}</b><span>Tanpa perubahan</span></div>${tot.dilewati?`<div><b class="num">${nf(tot.dilewati)}</b><span>Lebih lama, dilewati</span></div>`:''}${tot.dibagi?`<div><b class="num">${nf(tot.dibagi)}</b><span>Selesai baru dibagi</span></div>`:''}${tot.ditandai?`<div><b class="num">${nf(tot.ditandai)}</b><span>Toko ditandai</span></div>`:''}${tot.abaikan?`<div><b class="num">${nf(tot.abaikan)}</b><span>Produk tidak dihitung</span></div>`:''}</div></div>`;
     pending=null; Z.Nafi=[]; Z.Mama=[]; Z.Meme=[]; Z.Shopee=[]; document.querySelectorAll('.dz').forEach(d=>{ d.classList.remove('has'); d.querySelector('.dzs-s').textContent='Tarik file ke sini atau ketuk'; }); S.ver=''; await refresh(); loadHist();
   }catch(x){ if(x.message!=='auth'){ b.disabled=false; b.textContent='Coba lagi'; toast('Gagal menyimpan: '+x.message); } }
