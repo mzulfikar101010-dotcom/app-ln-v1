@@ -318,9 +318,9 @@ const NAMA_INV = { lendy:'Mas Lendy', husein:'Mas Husein', husein2:'Husein 2' };
 const ORDER = ['selesai','terkirim','transit','diproses','retur','batal','unpaid'];
 function derive(o){
   const a=(o.status+' '+o.substatus+' '+o.ctype).toLowerCase();
-  if(/retur|return|refund|kembali/.test(a)) return 'retur';
+  if(/retur|return|refund|kembali/.test(a)) return 'retur';                         // Selesai + Return/Refund = pengembalian, tidak dihitung
+  if(/selesai|complete/.test(o.status.toLowerCase())) return 'selesai';             // Selesai + Cancel = pembeli sempat ajukan batal tapi tetap dikirim & uang cair → dihitung Selesai
   if(/batal|cancel/.test(a)) return 'batal';
-  if(/selesai|complete/.test(o.status.toLowerCase())) return 'selesai';
   if(/belum dibayar|unpaid/.test(a)) return 'unpaid';
   if(/perlu dikirim|menunggu|to ship|awaiting/.test(a)) return 'diproses';
   if(/terkirim|delivered/.test(o.substatus.toLowerCase())) return 'terkirim';
